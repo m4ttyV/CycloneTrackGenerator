@@ -165,3 +165,7 @@ older consumers may ignore them.
 ```
 
 `update-cyclone` uses the same structure. Only explicitly allowlisted fields can change. Nullable values use JSON null. Geographic coordinates are validated and longitudes above 180 normalized; timestamps are timezone-free ISO strings. Updates compare the full current card under a row lock, validate dictionary categories, and commit atomically; conflicts roll back. The existing observation trigger updates parent dtu; cyclone updates explicitly set dtu. No schema change or database audit table is created. A disconnected response after commit is ambiguous; reload the record rather than automatically retrying. Test on a separate database before enabling production writes.
+
+### Optional database audit
+
+`sql/optional_desktop_edit_audit.sql` is a manual, transactional migration for a DBA. It is not applied by the application. It records actual UPDATEs on both source tables with before/after JSON, timestamp, row ID and PostgreSQL session user; the parent dtu-only trigger update is omitted. Shared database credentials cannot identify individual employees. Review permissions, retention and data access before installing. Integration CI uses an isolated PostGIS database with fixtures based on the supplied schema, not production.

@@ -1,0 +1,33 @@
+name: PostgreSQL editing integration
+
+on:
+  push:
+    branches: [feature/interactive-map-editing]
+  workflow_dispatch:
+
+jobs:
+  postgis:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: cyclone_test
+          POSTGRES_PASSWORD: cyclone_test
+          POSTGRES_DB: cyclone_edit_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cyclone_test -d cyclone_edit_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      CYCLONE_TEST_DSN: "host=localhost port=5432 dbname=cyclone_edit_test user=cyclone_test password=cyclone_test"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install psycopg2-binary
+      - run: python -m unittest discover -s tests -p test_postgres_editing.py -v
