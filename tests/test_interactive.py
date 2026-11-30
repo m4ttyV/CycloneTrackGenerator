@@ -20,6 +20,8 @@ class InteractiveTests(unittest.TestCase):
             self.assertEqual(img.size, (meta["width"], meta["height"]))
             self.assertEqual([p["observation_id"] for p in meta["points"]], [10101, 10102])
             self.assertEqual(meta["tracks"][0]["cic_id"], 101)
+            self.assertEqual(meta["tracks"][0]["segment_colors"], ["#00008b"])
+            self.assertEqual([p["color"] for p in meta["points"]], ["#0000ff", "#0000ff"])
             for p, endpoint in zip(meta["points"], meta["tracks"][0]["segments"][0]):
                 self.assertAlmostEqual(p["x"], endpoint[0], places=3)
                 self.assertAlmostEqual(p["y"], endpoint[1], places=3)
@@ -38,6 +40,27 @@ class InteractiveTests(unittest.TestCase):
         for p, endpoint in zip(meta["points"], meta["tracks"][0]["segments"][0]):
             self.assertAlmostEqual(p["x"], endpoint[0], places=3)
             self.assertAlmostEqual(p["y"], endpoint[1], places=3)
+
+    def test_stage_colors_are_preserved_per_segment(self):
+        p = PreparedRows(
+            track_view_tc=[TrackRow("LINESTRING(150 35,155 40,160 45)", "", "", 101)],
+            mon_view_tc=[DotRow(150, 35, 6, "", datetime(2026, 1, 1), 111, 101),
+                         DotRow(155, 40, 11, "", datetime(2026, 1, 2), 112, 101),
+                         DotRow(160, 45, 2, "", datetime(2026, 1, 3), 113, 101)])
+        _, meta = render_interactive(p, False, False, "TC", dpi=45)
+        self.assertEqual(len(meta["tracks"]), 1)
+        self.assertEqual(len(meta["tracks"][0]["segments"]), 2)
+        self.assertEqual(meta["tracks"][0]["segment_colors"], ["#008000", "#ffa500"])
+        self.assertEqual([p["color"] for p in meta["points"]],
+                         ["#008000", "#ffa500", "#ff0000"])
+
+    def test_anticyclone_colors(self):
+        p = PreparedRows(
+            track_view_az=[TrackRow("LINESTRING(140 40,145 45)", "", "", 102)],
+            mon_view_az=[DotRow(140, 40, None, "", datetime(2026, 1, 1), 121, 102)])
+        _, meta = render_interactive(p, False, True, "None", dpi=45)
+        self.assertEqual(meta["tracks"][0]["segment_colors"], ["#ff0000"])
+        self.assertEqual(meta["points"][0]["color"], "#ff0000")
 
     def test_clip(self):
         self.assertEqual(clip_segment((-5, 5), (15, 5), (0, 0, 10, 10)), ((0, 5), (10, 5)))

@@ -27,6 +27,7 @@ def clip_segment(a, b, bounds):
 
 def render_interactive(prepared, cys_type_zn, cys_type_az, blanc_type, dpi=75):
     from matplotlib import pyplot as plt
+    from matplotlib.colors import to_hex
     from .renderer import render_map
 
     artists = []
@@ -44,7 +45,12 @@ def render_interactive(prepared, cys_type_zn, cys_type_az, blanc_type, dpi=75):
                 continue
             vertices = artist.get_transform().transform(artist.get_xydata())
             bounds = artist.axes.bbox.extents
-            records.append((kind, int(key), int(cic_id), vertices.tolist(), tuple(bounds)))
+            # Use the actual artist colors (including Matplotlib defaults), not
+            # a duplicated mapping of cyclone or stage IDs in the desktop client.
+            color = to_hex(artist.get_markeredgecolor() if kind == "point"
+                           else artist.get_color())
+            records.append((kind, int(key), int(cic_id), vertices.tolist(),
+                            tuple(bounds), color))
 
         with BytesIO() as buf:
             figure.savefig(buf, format="png", dpi=dpi, bbox_inches=crop)
@@ -55,8 +61,8 @@ def render_interactive(prepared, cys_type_zn, cys_type_az, blanc_type, dpi=75):
             return [round(p[0] - crop_px.x0, 3),
                     round(height - (p[1] - crop_px.y0), 3)]
 
-        points, tracks = [], {}
-        for kind, key, cic_id, vertices, bounds in records:
+        points, tracks, track_colors = [], {}, {}
+        for kind, key, cic_id, vertices, bounds, color in records:
             if kind == "point":
                 if len(vertices) != 1:
                     continue
@@ -65,7 +71,8 @@ def render_interactive(prepared, cys_type_zn, cys_type_az, blanc_type, dpi=75):
                         and bounds[0] <= x <= bounds[2] and bounds[1] <= y <= bounds[3]):
                     px, py = pixel((x, y))
                     if 0 <= px < width and 0 <= py < height:
-                        points.append({"observation_id": key, "cic_id": cic_id, "x": px, "y": py})
+                        points.append({"observation_id": key, "cic_id": cic_id,
+                                       "x": px, "y": py, "color": color})
                 continue
             for a, b in zip(vertices, vertices[1:]):
                 if not all(math.isfinite(v) for v in (*a, *b)):
@@ -73,8 +80,10 @@ def render_interactive(prepared, cys_type_zn, cys_type_az, blanc_type, dpi=75):
                 clipped = clip_segment(a, b, bounds)
                 if clipped is not None:
                     tracks.setdefault(key, []).append([pixel(clipped[0]), pixel(clipped[1])])
+                    track_colors.setdefault(key, []).append(color)
         return png, {"width": width, "height": height, "points": points,
-                     "tracks": [{"cic_id": key, "segments": segments}
+                     "tracks": [{"cic_id": key, "segments": segments,
+                                 "segment_colors": track_colors[key]}
                                 for key, segments in tracks.items()]}
     finally:
         plt.close(figure)

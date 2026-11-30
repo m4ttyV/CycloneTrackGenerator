@@ -232,7 +232,9 @@ def _self_test(request):
         prepared, cys_type_zn=True, cys_type_az=False, blanc_type="None", dpi=35,
     )
     if (len(meta["points"]) != 1 or meta["points"][0]["observation_id"] != 102
-            or len(meta["tracks"]) != 1 or meta["tracks"][0]["cic_id"] != 101):
+            or len(meta["tracks"]) != 1 or meta["tracks"][0]["cic_id"] != 101
+            or meta["tracks"][0]["segment_colors"] != ["#00008b"]
+            or meta["points"][0]["color"] != "#0000ff"):
         raise RuntimeError("Interactive map metadata is invalid")
     if not png.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])):
         raise RuntimeError("Renderer did not return valid PNG bytes")

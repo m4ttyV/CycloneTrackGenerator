@@ -148,3 +148,11 @@ longitude. The last returns `data.items` grouped by `category`; the delete
 type (16) is excluded. No update commands, schema migrations or writes are
 provided. The packaged self-test renders a synthetic track and checks IDs
 without using PostgreSQL.
+
+### Overlay colors
+
+Each point also includes `color` (the artist marker edge) and each track
+includes `segment_colors` (one actual Matplotlib RGB hex color per entry
+of `segments`, in the same order). This keeps stage-specific TC colors
+without duplicating styling rules in the GUI. Both fields are additive;
+older consumers may ignore them.
