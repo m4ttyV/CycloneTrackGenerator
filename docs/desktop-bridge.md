@@ -145,8 +145,7 @@ New read-only commands, all using separate read-only PostgreSQL sessions:
 The first two return `data.record` with actual database fields. Coordinates
 are the original geographic longitude/latitude, not the displayed 0–360
 longitude. The last returns `data.items` grouped by `category`; the delete
-type (16) is excluded. No update commands, schema migrations or writes are
-provided. The packaged self-test renders a synthetic track and checks IDs
+type (16) is excluded. The original read commands use read-only sessions. The packaged self-test renders a synthetic track and checks IDs
 without using PostgreSQL.
 
 ### Overlay colors
@@ -156,3 +155,13 @@ includes `segment_colors` (one actual Matplotlib RGB hex color per entry
 of `segments`, in the same order). This keeps stage-specific TC colors
 without duplicating styling rules in the GUI. Both fields are additive;
 older consumers may ignore them.
+
+## Editing (protocol 3)
+
+`{"action":"capabilities"}` reports protocol version and editing support without connecting to PostgreSQL. Record cards include an opaque `version` digest. A confirmed update request is e.g.:
+
+```json
+{"action":"update-observation","id":42,"version":"<version from get-observation>","confirm":true,"changes":{"slp":980,"lon":190}}
+```
+
+`update-cyclone` uses the same structure. Only explicitly allowlisted fields can change. Nullable values use JSON null. Geographic coordinates are validated and longitudes above 180 normalized; timestamps are timezone-free ISO strings. Updates compare the full current card under a row lock, validate dictionary categories, and commit atomically; conflicts roll back. The existing observation trigger updates parent dtu; cyclone updates explicitly set dtu. No schema change or database audit table is created. A disconnected response after commit is ambiguous; reload the record rather than automatically retrying. Test on a separate database before enabling production writes.

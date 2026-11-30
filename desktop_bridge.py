@@ -166,7 +166,7 @@ def _preview(request):
 
 
 def _read_card(request, kind):
-    from engine.editing import get_record, get_dictionaries
+    from engine.editing import get_record, get_dictionaries, record_version
     key = None if kind == "dictionaries" else _integer(request, "id", None)
     if kind != "dictionaries" and (key is None or not 0 < key <= 2147483647):
         raise ValueError("id must be a positive int4")
@@ -175,7 +175,22 @@ def _read_card(request, kind):
         conn.set_session(readonly=True)
         if kind == "dictionaries":
             return {"items": get_dictionaries(conn)}
-        return {"record": get_record(conn, kind, key)}
+        record = get_record(conn, kind, key)
+        return {"record": record, "version": record_version(record)}
+    finally:
+        conn.close()
+
+
+def _update_card(request, kind):
+    from engine.editing import update_record
+    key = _integer(request, "id", None)
+    if key is None or not 0 < key <= 2147483647:
+        raise ValueError("id must be a positive int4")
+    if not _boolean(request, "confirm", False):
+        raise ValueError("Explicit confirmation is required")
+    conn = _connect(_string(request, "config_path", "confing.conf"))
+    try:
+        return update_record(conn, kind, key, request.get("version"), request.get("changes"))
     finally:
         conn.close()
 
@@ -247,6 +262,12 @@ def dispatch(request):
     if not isinstance(request, dict):
         raise ValueError("Request must be a JSON object")
     action = request.get("action")
+    if action == "capabilities":
+        return {"protocol_version": 3, "overlay_colors": True, "record_editing": True}
+    if action == "update-observation":
+        return _update_card(request, "observation")
+    if action == "update-cyclone":
+        return _update_card(request, "cyclone")
     if action == "self-test":
         return _self_test(request)
     if action == "list-cyclones":
@@ -261,7 +282,7 @@ def dispatch(request):
         return _read_card(request, "cyclone")
     if action == "get-dictionaries":
         return _read_card(request, "dictionaries")
-    raise ValueError("Unknown action; expected self-test, list-cyclones, preview, generate, get-observation, get-cyclone or get-dictionaries")
+    raise ValueError("Unknown action")
 
 
 def main():

@@ -70,8 +70,9 @@ class InteractiveTests(unittest.TestCase):
         conn = MagicMock()
         with patch.object(bridge, "_connect", return_value=conn), \
              patch("engine.editing.get_record", return_value={"id": 42}) as get:
-            self.assertEqual(bridge.dispatch({"action":"get-observation", "id":42}),
-                             {"record":{"id":42}})
+            result = bridge.dispatch({"action":"get-observation", "id":42})
+            self.assertEqual(result["record"], {"id":42})
+            self.assertEqual(len(result["version"]), 64)
         conn.set_session.assert_called_once_with(readonly=True)
         get.assert_called_once_with(conn, "observation", 42)
         conn.close.assert_called_once()
