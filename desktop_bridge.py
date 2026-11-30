@@ -215,7 +215,7 @@ def _generate(request):
     # This is the same generator used by main.py, with SMB explicitly opt-in.
     from functions import main as generate_main
 
-    generate_main(
+    saved_files = generate_main(
         3 in types, 4 in types, 1 in types,
         start.strftime("%Y-%m-%d"), period, save_path,
         show_pressure, show_names, blank,
@@ -226,6 +226,7 @@ def _generate(request):
     return {
         "status": "completed",
         "save_path": save_path,
+        "saved_files": saved_files,
         "smb_requested": upload_smb,
     }
 

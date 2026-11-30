@@ -168,11 +168,13 @@ def main(cys_type_zn, cys_type_az, cys_type_tc, start_date, period, save_path, i
         filepath = filepath + "TC"
     filepath += ".png"
 
+    saved_files = []
     # Rendering is independent from PostgreSQL and CSV / SMB export.
     figure = render_map(prepared, cys_type_zn, cys_type_az, blanc_type)
     try:
         if is_save_fig:
             figure.savefig(filepath, bbox_inches="tight", pad_inches=0.1)
+            saved_files.append(os.path.abspath(filepath))
     finally:
         plt.close(figure)
 
@@ -182,16 +184,21 @@ def main(cys_type_zn, cys_type_az, cys_type_tc, start_date, period, save_path, i
     # написание csv файлов
     if is_save_csv and cys_type_az:
         csv_gen(f"{csv_filepath}AZ.csv", prepared.csv_dot_az)
+        saved_files.append(os.path.abspath(f"{csv_filepath}AZ.csv"))
         if is_smb and is_save_fig: upload_file_to_smb(config.smb_host, config.smb_username, config.smb_password, config.smb_share,
                            f"{csv_filepath}AZ.csv", str(datetime.strftime(start_date, "%Y.%m")))
     if is_save_csv and cys_type_zn:
         csv_gen(f"{csv_filepath}ZN.csv", prepared.csv_dot_zn)
+        saved_files.append(os.path.abspath(f"{csv_filepath}ZN.csv"))
         if is_smb and is_save_fig: upload_file_to_smb(config.smb_host, config.smb_username, config.smb_password, config.smb_share,
                            f"{csv_filepath}ZN.csv", str(datetime.strftime(start_date, "%Y.%m")))
     if is_save_csv and cys_type_tc:
         csv_gen(f"{csv_filepath}TC.csv", prepared.csv_dot_tc)
+        saved_files.append(os.path.abspath(f"{csv_filepath}TC.csv"))
         if is_smb and is_save_fig: upload_file_to_smb(config.smb_host, config.smb_username, config.smb_password, config.smb_share,
                            f"{csv_filepath}TC.csv", str(datetime.strftime(start_date, "%Y.%m")))
+
+    return saved_files
 
 # 1 - тропический циклон TC
 # 2 -

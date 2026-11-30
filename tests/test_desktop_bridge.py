@@ -71,7 +71,7 @@ class BridgeTests(unittest.TestCase):
     def test_generate_disables_smb_by_default_and_passes_ids(self):
         import functions
 
-        with patch.object(functions, "main") as legacy_main:
+        with patch.object(functions, "main", return_value=["/output/map.png", "/output/TC.csv"]) as legacy_main:
             result = bridge.dispatch({
                 "action": "generate",
                 "start_date": "2026-10-01",
@@ -80,6 +80,7 @@ class BridgeTests(unittest.TestCase):
                 "selected_cic_ids": [42],
             })
         self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["saved_files"], ["/output/map.png", "/output/TC.csv"])
         kwargs = legacy_main.call_args.kwargs
         self.assertFalse(kwargs["is_smb"])
         self.assertTrue(kwargs["is_save_fig"])

@@ -97,8 +97,10 @@ Request:
 Response data:
 
 ```json
-{"status":"completed","save_path":"./test-data/","smb_requested":false}
+{"status":"completed","save_path":"./test-data/","saved_files":["/absolute/path/20261001_month_TC.png","/absolute/path/20261001_month_TC.csv"],"smb_requested":false}
 ```
+
+`saved_files` lists the absolute local paths written by this run, including overwritten outputs. It does not include SMB paths or unrelated existing files.
 
 The legacy generator interprets `save_path` as a **file-name prefix**.
 Use a trailing slash if you intend it as a directory; e.g. `./test-data/`.

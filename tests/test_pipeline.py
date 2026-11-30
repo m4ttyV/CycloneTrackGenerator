@@ -35,7 +35,7 @@ class PipelineTests(unittest.TestCase):
                 patch.object(functions, "upload_file_to_smb") as upload,
                 patch.object(functions, "csv_gen", wraps=functions.csv_gen) as csv_export,
             ):
-                functions.main(
+                saved_files = functions.main(
                     True, True, True, "2026-10-01", 0, prefix,
                     False, True, "None", is_smb=False, is_save_fig=False,
                     is_save_csv=save_csv,
@@ -44,6 +44,7 @@ class PipelineTests(unittest.TestCase):
                 for kind in ("ZN", "AZ", "TC"):
                     filename = Path(directory) / f"cyclone_20261001_month_{kind}.csv"
                     self.assertEqual(filename.exists(), save_csv)
+                self.assertEqual(set(saved_files), {str(Path(directory) / f"cyclone_20261001_month_{kind}.csv") for kind in ("ZN", "AZ", "TC")} if save_csv else set())
                 upload.assert_not_called()
                 figure.savefig.assert_not_called()
                 connection.close.assert_called_once()
