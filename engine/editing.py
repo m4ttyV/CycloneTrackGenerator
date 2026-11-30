@@ -59,7 +59,7 @@ def get_dictionaries(connection):
                 for row in cursor.fetchall()]
 
 
-# SQL identifiers below are static and explicitly allowlisted.
+# Only these fields may be changed by the application.
 OBSERVATION_NUMERIC = frozenset(("slp", "velocity", "wind_max",
     "wind_radius_50_1", "wind_radius_50_2", "wind_radius_30_1", "wind_radius_30_2"))
 OBSERVATION_TEXT = frozenset(("direction_rumb", "info"))
@@ -158,22 +158,59 @@ def update_record(connection, kind, key, expected_version, changes):
                         (value, DICTIONARY_FIELDS[field]))
                     if cursor.fetchone() is None:
                         raise ValueError(f"{field}: dictionary ID does not belong to its category")
-            clauses, params = [], []
-            if "lon" in values or "lat" in values:
-                lon = values.pop("lon", current["lon"])
-                lat = values.pop("lat", current["lat"])
-                clauses.append("coord = ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography")
-                params.extend((lon, lat))
-            for field, value in values.items():
-                clauses.append(field + " = %s")
-                params.append(value)
-            table = "ciclones.cic_property" if kind == "observation" else "ciclones.cic"
-            if kind == "cyclone":
-                clauses.append("dtu = now()")
-            params.append(key)
-            cursor.execute("UPDATE " + table + " SET " + ", ".join(clauses)
-                           + " WHERE id = %s RETURNING id", tuple(params))
-            if cursor.fetchone() != (key,):
-                raise EditConflict("Запись не обновлена. Откройте карточку заново.")
+            # The database functions replace every business field, not just the
+            # changed ones. Merge with the freshly locked row, preserving NULLs,
+            # original IDs, and unchanged legacy dictionary values.
+            merged = {**current, **values}
+            _call_update_function(cursor, kind, key, merged)
         updated = get_record(connection, kind, key)
+        # Both functions return void. Verify all supplied business fields after
+        # the call, rather than relying on a SELECT rowcount of one.
+        for field in _function_fields(kind):
+            if _json_value(merged[field]) != updated.get(field):
+                raise EditConflict(f"Запись не соответствует ожидаемым значениям: {field}. Изменения отменены.")
         return {"record": updated, "version": record_version(updated), "changed": True}
+
+
+# Explicit positional argument order from the existing production functions.
+_CYCLONE_FIELDS = ("id", "cic_type_id", "name", "info", "cic_sub_type_id", "datasource_id")
+_OBSERVATION_FIELDS = ("id", "cic_id", "cic_stage_type_id", "datetime", "lon", "lat",
+                       "slp", "velocity", "direction_rumb", "wind_max",
+                       "wind_radius_50_1", "wind_radius_30_1",
+                       "wind_radius_50_2", "wind_radius_30_2", "info")
+
+
+def _function_fields(kind):
+    return _OBSERVATION_FIELDS if kind == "observation" else _CYCLONE_FIELDS
+
+
+def _call_update_function(cursor, kind, key, row):
+    if row["id"] != key:
+        raise EditConflict("Некорректный идентификатор записи.")
+    if kind == "cyclone":
+        cursor.execute("""
+            SELECT ciclones.cic_update(
+                %s::integer, %s::integer, %s::text, %s::text,
+                %s::integer, %s::integer)
+        """, tuple(row[field] for field in _CYCLONE_FIELDS))
+    else:
+        # repr(float) preserves round-trip precision, unlike rounded map labels.
+        # Stored geography uses lon/lat, not the map's 0–360 coordinates.
+        lon, lat = row["lon"], row["lat"]
+        if not (isinstance(lon, (int, float)) and isinstance(lat, (int, float))
+                and math.isfinite(lon) and math.isfinite(lat)
+                and -180 <= lon <= 180 and -90 <= lat <= 90):
+            raise ValueError("Некорректные координаты исходной записи.")
+        wkt = f"POINT({lon!r} {lat!r})"
+        cursor.execute("""
+            SELECT ciclones.cic_property_update(
+                %s::integer, %s::integer, %s::integer,
+                %s::timestamp without time zone, %s::text,
+                %s::double precision, %s::double precision, %s::varchar,
+                %s::double precision, %s::double precision, %s::double precision,
+                %s::double precision, %s::double precision, %s::text)
+        """, (key, row["cic_id"], row["cic_stage_type_id"], row["datetime"], wkt,
+              row["slp"], row["velocity"], row["direction_rumb"], row["wind_max"],
+              row["wind_radius_50_1"], row["wind_radius_30_1"],
+              row["wind_radius_50_2"], row["wind_radius_30_2"], row["info"]))
+

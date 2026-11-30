@@ -31,7 +31,8 @@ class PostgisEditingTests(unittest.TestCase):
                     );
                     INSERT INTO ciclones.cic_type VALUES
                         (3,'Циклон','Тип'), (4,'Антициклон','Тип'),
-                        (25,'Нет','Подтип'), (22,'JMA','Источник'), (2,'Тайфун','Стадия');
+                        (25,'Нет','Подтип'), (22,'JMA','Источник'), (2,'Тайфун','Стадия'),
+                        (16,'УДАЛИТЬ','Тип');
                     CREATE TABLE ciclones.cic (
                         id integer PRIMARY KEY, cic_type_id integer NOT NULL REFERENCES ciclones.cic_type(id),
                         name varchar, info varchar, dti timestamp NOT NULL DEFAULT now(),
@@ -62,7 +63,14 @@ class PostgisEditingTests(unittest.TestCase):
                     VALUES(7,3,'Test',25,22);
                     INSERT INTO ciclones.cic_property(id,cic_id,datetime,coord,slp)
                     VALUES(42,7,'2026-01-01',ST_SetSRID(ST_MakePoint(140,40),4326)::geography,980);
+                    UPDATE ciclones.cic_property SET
+                        wind_radius_50_1=101, wind_radius_30_1=202,
+                        wind_radius_50_2=303, wind_radius_30_2=404,
+                        velocity=21.5, direction_rumb='NE', wind_max=33
+                    WHERE id=42;
                 """)
+                c.execute((Path(__file__).resolve().parents[1] /
+                           "sql" / "test_update_functions.sql").read_text(encoding="utf-8"))
                 c.execute((Path(__file__).resolve().parents[1] /
                            "sql" / "optional_desktop_edit_audit.sql").read_text(encoding="utf-8"))
             cls.conn.autocommit = False
@@ -84,6 +92,10 @@ class PostgisEditingTests(unittest.TestCase):
         self.assertEqual(updated["record"]["lon"], -170)
         self.assertEqual(updated["record"]["lat"], 41)
         self.assertIsNone(updated["record"]["slp"])
+        for field in ("cic_id","datetime","cic_stage_type_id","velocity","direction_rumb",
+                      "wind_max","wind_radius_50_1","wind_radius_30_1",
+                      "wind_radius_50_2","wind_radius_30_2","info","dti"):
+            self.assertEqual(updated["record"][field], before[field], field)
         with self.assertRaises(EditConflict):
             update_record(self.conn, "observation", 42, record_version(before), {"slp": 985})
         with self.conn:
@@ -98,8 +110,12 @@ class PostgisEditingTests(unittest.TestCase):
                 self.assertEqual(c.fetchall(), [("cic_property",42,"980",None)])
         with self.assertRaises(ValueError):
             update_record(self.conn, "cyclone", 7, record_version(parent_after), {"datasource_id":25})
+        with self.assertRaises(ValueError):
+            update_record(self.conn, "cyclone", 7, record_version(parent_after), {"cic_type_id":16})
         changed = update_record(self.conn, "cyclone", 7, record_version(parent_after), {"name":"O'Brien"})
         self.assertEqual(changed["record"]["name"], "O'Brien")
+        for field in ("id","cic_type_id","cic_sub_type_id","datasource_id","info","dti"):
+            self.assertEqual(changed["record"][field], parent_after[field], field)
         with self.conn:
             with self.conn.cursor() as c:
                 c.execute("SELECT table_name, record_id FROM ciclones.desktop_edit_audit ORDER BY audit_id")

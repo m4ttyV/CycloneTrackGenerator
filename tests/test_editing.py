@@ -20,16 +20,22 @@ class EditingTests(unittest.TestCase):
         conn = MagicMock()
         cur = conn.cursor.return_value.__enter__.return_value
         cur.fetchone.return_value = (42,)
-        before = {"id": 42, "cic_id": 7, "lat": 40.0, "lon": 140.0, "slp": 980.0}
+        before = {"id": 42, "cic_id": 7, "lat": 40.0, "lon": 140.0, "slp": 980.0,
+                  "cic_stage_type_id": None, "datetime": "2026-01-01T00:00:00",
+                  "velocity": 21.5, "direction_rumb": "NE", "wind_max": 33.0,
+                  "wind_radius_50_1": 101.0, "wind_radius_30_1": 202.0,
+                  "wind_radius_50_2": 303.0, "wind_radius_30_2": 404.0, "info": None}
         after = dict(before, lon=-170.0, slp=None)
         with patch("engine.editing.get_record", side_effect=[before, after]) as read:
             result = update_record(conn, "observation", 42, record_version(before),
                                    {"lon": 190, "slp": None})
         read.assert_any_call(conn, "observation", 42, lock=True)
         sql, args = cur.execute.call_args.args
-        self.assertIn("ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography", sql)
-        self.assertIn("WHERE id = %s RETURNING id", sql)
-        self.assertEqual(args, (-170.0, 40.0, None, 42))
+        self.assertIn("SELECT ciclones.cic_property_update(", sql)
+        self.assertNotIn("UPDATE ciclones.cic_property", sql)
+        self.assertEqual(args, (42, 7, None, "2026-01-01T00:00:00",
+                                "POINT(-170.0 40.0)", None, 21.5, "NE", 33.0,
+                                101.0, 202.0, 303.0, 404.0, None))
         self.assertTrue(result["changed"])
         self.assertEqual(result["record"], after)
         conn.__exit__.assert_called_once_with(None, None, None)
@@ -59,14 +65,39 @@ class EditingTests(unittest.TestCase):
         conn = MagicMock()
         cur = conn.cursor.return_value.__enter__.return_value
         cur.fetchone.return_value = (42,)
-        before = {"id":42,"name":"old","dtu":"2026-01-01T00:00:00"}
+        before = {"id":42,"name":"old","dtu":"2026-01-01T00:00:00",
+                  "cic_type_id":3,"cic_sub_type_id":25,"datasource_id":22,"info":None}
         after = dict(before, name="O'Brien")
         with patch("engine.editing.get_record", side_effect=[before, after]):
             update_record(conn, "cyclone", 42, record_version(before), {"name":"O'Brien"})
         sql, args = cur.execute.call_args.args
-        self.assertIn("dtu = now()", sql)
+        self.assertIn("SELECT ciclones.cic_update(", sql)
         self.assertNotIn("O'Brien", sql)
-        self.assertEqual(args, ("O'Brien",42))
+        self.assertEqual(args, (42,3,"O'Brien",None,25,22))
+
+    def test_void_function_silent_failure_rolls_back(self):
+        conn = MagicMock()
+        before = {"id":42,"name":"old","cic_type_id":3,"cic_sub_type_id":25,
+                  "datasource_id":22,"info":None}
+        with patch("engine.editing.get_record", side_effect=[before, before]):
+            with self.assertRaises(EditConflict):
+                update_record(conn, "cyclone", 42, record_version(before), {"name":"new"})
+        self.assertIs(conn.__exit__.call_args.args[0], EditConflict)
+
+    def test_id_16_cannot_be_selected(self):
+        conn = MagicMock()
+        with self.assertRaises(ValueError):
+            update_record(conn, "cyclone", 42, "0"*64, {"cic_type_id":16})
+        conn.cursor.assert_not_called()
+
+    def test_unchanged_legacy_type_is_retained(self):
+        conn = MagicMock()
+        before = {"id":42,"name":"old","cic_type_id":16,"cic_sub_type_id":25,
+                  "datasource_id":22,"info":None}
+        with patch("engine.editing.get_record", side_effect=[before, dict(before, name="new")]):
+            update_record(conn, "cyclone", 42, record_version(before), {"name":"new"})
+        args = conn.cursor.return_value.__enter__.return_value.execute.call_args.args[1]
+        self.assertEqual(args, (42,16,"new",None,25,22))
 
     def test_noop_and_confirmation(self):
         conn = MagicMock()
